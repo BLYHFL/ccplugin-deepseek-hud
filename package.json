@@ -1,0 +1,16 @@
+{
+  "name": "deepseek-hud",
+  "version": "1.0.0",
+  "description": "Real-time HUD for Claude Code - context bar, directory, and DeepSeek API balance",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0"
+  },
+  "license": "MIT"
+}

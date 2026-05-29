@@ -1,0 +1,11 @@
+{
+  "name": "deepseek-hud",
+  "description": "Real-time HUD for Claude Code - context usage, directory, model name, and DeepSeek API balance",
+  "version": "1.0.0",
+  "author": {
+    "name": "wuhang"
+  },
+  "homepage": "",
+  "license": "MIT",
+  "keywords": ["hud", "deepseek", "statusline", "context", "balance", "claude-code"]
+}
