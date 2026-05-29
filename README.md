@@ -1,0 +1,156 @@
+# deepseek-hud
+
+**Claude Code 实时状态栏插件** — 在终端底部显示上下文使用率、当前目录、模型名称和 DeepSeek API 余额。
+
+```
+[deepseek-chat]  │  my-project/src
+ctx ██████░░░░ 45%  │  bal ¥40.36
+```
+
+---
+
+## 特性
+
+- **上下文进度条** — 实时显示 Claude Code 上下文窗口占用百分比，颜色分级提醒（绿 < 70% / 黄 70-84% / 红 ≥ 85%）
+- **DeepSeek 余额查询** — 仅在活跃对话期间按需刷新 API 余额，避免无效请求
+- **智能缓存** — 文件缓存跨会话持久化（2 小时有效），启动时零 API 调用
+- **轻量无依赖** — 纯 Node.js 内置模块，零运行时依赖
+- **可配置** — 路径深度、模型名显示、余额开关、缓存 TTL 均可自定义
+
+---
+
+## 安装
+
+### 前置要求
+
+- Node.js 18+（内置 `fetch` 支持）
+- Claude Code
+- DeepSeek API Key
+
+### 步骤
+
+```bash
+# 1. 克隆仓库
+git clone https://gitee.com/WZTWH/ccplugin1-deep-seekbalance.git
+cd ccplugin1-deep-seekbalance
+
+# 2. 安装依赖（仅需 TypeScript 编译）
+npm install
+
+# 3. 编译
+npm run build
+
+# 4. 配置 Claude Code 插件
+# 将 .claude-plugin/ 注册到 Claude Code 的插件目录
+```
+
+### 配置 API Key
+
+通过环境变量设置（推荐）：
+
+```bash
+export DEEPSEEK_API_KEY="sk-xxxxxxxxxxxxxxxx"
+```
+
+或通过配置文件 `~/.claude/plugins/deepseek-hud/config.json`：
+
+```json
+{
+  "apiKey": "sk-xxxxxxxxxxxxxxxx",
+  "balanceCacheTtl": 60,
+  "pathLevels": 2,
+  "showModel": true,
+  "showBalance": true
+}
+```
+
+---
+
+## 使用
+
+插件会在 Claude Code 会话期间自动激活，在终端底部输出两行状态信息。
+
+### 输出格式
+
+```
+行 1: [模型名称]  │  当前目录
+行 2: ctx ██████░░░░ 使用率%  │  bal 余额
+```
+
+### 示例
+
+```
+[deepseek-chat]  │  my-project/src/components
+ctx ████████░░ 78%  │  bal ¥36.52
+```
+
+- **模型名** — 当前会话使用的模型（粗体高亮）
+- **目录** — 当前工作目录最后 2 级（亮青色）
+- **上下文条** — 10 格进度条，颜色随使用率变化
+- **余额** — DeepSeek 账户余额，仅在启用时显示
+
+---
+
+## 配置项
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `balanceCacheTtl` | `60` | 余额缓存时间（秒），活跃对话期间按此间隔刷新 |
+| `pathLevels` | `2` | 目录显示层级数（1-3） |
+| `showModel` | `true` | 是否显示模型名称 |
+| `showBalance` | `true` | 是否显示余额信息 |
+| `balanceApiBase` | `https://api.deepseek.com` | 余额 API 地址 |
+| `apiKey` | — | DeepSeek API Key（优先读取文件配置，其次环境变量） |
+
+### 环境变量
+
+| 变量 | 用途 |
+|------|------|
+| `DEEPSEEK_API_KEY` | DeepSeek API 密钥（主要） |
+| `ANTHROPIC_AUTH_TOKEN` | 回退 API 密钥 |
+| `DEEPSEEK_HUD_DEBUG=1` | 启用调试日志（写入 `/tmp/deepseek-hud.log`） |
+
+---
+
+## 开发
+
+```bash
+# 监听模式编译
+npm run watch
+
+# 源码目录
+src/
+├── index.ts          # 入口 + 主循环
+├── config.ts         # 配置加载
+├── balance.ts        # 余额获取 + 缓存
+├── stdin.ts          # 标准输入解析
+├── types.ts          # 类型定义
+└── render/
+    ├── index.ts      # 渲染编排
+    ├── bar.ts        # ANSI 颜色 + 进度条
+    └── lines.ts      # 状态行合成
+```
+
+---
+
+## 技术架构
+
+```
+Claude Code  →  stdin (JSON, ~300ms)  →  parseStdin()
+                                              │
+                                     hasContextActivity()  ←  检测活跃对话
+                                              │
+                                     getCachedBalance()    ←  按需刷新余额
+                                              │
+                                     renderStatusline()    →  stdout (2行 HUD)
+```
+
+- **零启动开销** — 启动时从文件缓存恢复余额，不做 API 调用
+- **按需刷新** — 仅当对话活跃且缓存过期时才请求 API
+- **空闲降级** — 连续 10 秒无输入变化即视为空闲，停止刷新
+
+---
+
+## License
+
+MIT
