@@ -3,8 +3,8 @@
 **Claude Code 实时状态栏插件** — 在终端底部显示上下文使用率、当前目录、模型名称和 DeepSeek API 余额。
 
 ```
-[deepseek-chat]  │  my-project/src
-ctx ██████░░░░ 45%  │  bal ¥40.36
+[deepseek-v4-pro]       │  my-project/src
+ctx ██████░░░░ 45% 1M   │  bal ¥40.36
 ```
 
 ---
@@ -73,20 +73,20 @@ export DEEPSEEK_API_KEY="sk-xxxxxxxxxxxxxxxx"
 ### 输出格式
 
 ```
-行 1: [模型名称]  │  当前目录
-行 2: ctx ██████░░░░ 使用率%  │  bal 余额
+行 1: [模型名称]     │  当前目录
+行 2: ctx ██████░░░░ 使用率% 上下文窗口  │  bal 余额
 ```
 
 ### 示例
 
 ```
-[deepseek-chat]  │  my-project/src/components
-ctx ████████░░ 78%  │  bal ¥36.52
+[deepseek-chat]          │  my-project/src/components
+ctx ████████░░ 78% 256K  │  bal ¥36.52
 ```
 
-- **模型名** — 当前会话使用的模型（粗体高亮）
-- **目录** — 当前工作目录最后 2 级（亮青色）
-- **上下文条** — 10 格进度条，颜色随使用率变化
+- **模型名** — 当前会话使用的模型（粗体高亮），支持 6 级级联回退解析
+- **目录** — 当前工作目录最后 N 级（可配置 1-3 级，亮青色）
+- **上下文条** — 10 格进度条 + 百分比 + 上下文窗口大小（如 `1M`/`256K`），颜色随使用率变化
 - **余额** — DeepSeek 账户余额，仅在启用时显示
 
 ---
