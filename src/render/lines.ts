@@ -1,8 +1,8 @@
 import { COLOR, renderContextBar } from "./bar.js";
 import type { StdinData, BalanceResponse } from "../types.js";
-import { getModelName, getDirectory, getContextPercent } from "../stdin.js";
+import { getModelName, getDirectory, getContextPercent, formatContextSize } from "../stdin.js";
 import { formatBalance } from "../balance.js";
-import { getConfig } from "../config.js";
+import { getConfig, resolveRawModelName, parseContextFromModelName } from "../config.js";
 
 const SEP = ` ${COLOR.gray}│${COLOR.reset} `;
 
@@ -15,7 +15,7 @@ export function line1(data: StdinData): string {
   const parts: string[] = [];
 
   if (cfg.showModel !== false) {
-    const model = getModelName(data);
+    const model = getModelName(data); // cascades: stdin → env → settings → config → "?"
     parts.push(`${COLOR.bold}[${model}]${COLOR.reset}`);
   }
 
@@ -33,11 +33,20 @@ export function line2(
   const cfg = getConfig();
   const ctxPct = getContextPercent(data);
 
+  // Context size: prefer stdin, fall back to parsing model name [1m]/[256k]
+  const stdinSize = data.context_window?.context_window_size;
+  const rawModel = resolveRawModelName();
+  const fromModel = parseContextFromModelName(rawModel);
+  const ctxTokens = stdinSize || fromModel || undefined;
+  const ctxSize = formatContextSize(ctxTokens);
+
   const parts: string[] = [];
 
-  // Context bar
+  // Context bar with size
   const ctxLabel = `${COLOR.dim}ctx${COLOR.reset}`;
-  parts.push(`${ctxLabel} ${renderContextBar(ctxPct)}`);
+  const barStr = renderContextBar(ctxPct);
+  const sizeStr = ctxSize ? ` ${COLOR.dim}${ctxSize}${COLOR.reset}` : "";
+  parts.push(`${ctxLabel} ${barStr}${sizeStr}`);
 
   // Balance
   if (cfg.showBalance !== false) {

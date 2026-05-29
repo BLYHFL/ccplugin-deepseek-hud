@@ -1,4 +1,5 @@
 import type { StdinData } from "./types.js";
+import { resolveModelName, parseContextFromModelName } from "./config.js";
 
 /** Parse a single JSON line from Claude Code stdin */
 export function parseStdin(raw: string): StdinData | null {
@@ -14,9 +15,28 @@ export function parseStdin(raw: string): StdinData | null {
   }
 }
 
-/** Get model display name from stdin data */
+/** Get model display name from stdin data, with env/settings fallback */
 export function getModelName(data: StdinData): string {
-  return data.model?.display_name || data.model?.id || "DeepSeek";
+  const fromStdin = data.model?.display_name || data.model?.id;
+  if (fromStdin) {
+    // Strip context suffix [1m]/[256k] — shown separately in the HUD
+    return fromStdin.replace(/\[\d+(?:\.\d+)?[km]\]/i, "").trim();
+  }
+  return resolveModelName();
+}
+
+/** Format context window size to human-readable: 65536→64K, 1048576→1M */
+export function formatContextSize(tokens: number | undefined): string | null {
+  if (!tokens || tokens <= 0) return null;
+  if (tokens >= 1_000_000) {
+    const m = tokens / 1_000_000;
+    return m === Math.floor(m) ? `${m}M` : `${m.toFixed(1)}M`;
+  }
+  if (tokens >= 1_000) {
+    const k = tokens / 1_000;
+    return `${Math.round(k)}K`;
+  }
+  return `${tokens}`;
 }
 
 /** Extract last N directory levels from a path */

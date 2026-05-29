@@ -9,7 +9,7 @@ const CACHE_FILE = join(homedir(), ".claude", "plugins", "deepseek-hud", ".balan
 let cachedBalance: BalanceResponse | null = null;
 let lastFetchTime = 0;
 let lastAttemptTime = 0;
-let fetchInFlight = false;
+let fetchInFlight: Promise<void> | null = null;
 
 // Track stdin to detect active conversation
 let lastStdinHash = "";
@@ -39,25 +39,21 @@ function writeFileCache(balance: BalanceResponse): void {
   } catch {}
 }
 
-// Restore from file cache on startup — NO API call
+// Restore from file cache on startup
 const fileCache = readFileCache();
 if (fileCache && fileCache.is_available) {
   cachedBalance = fileCache;
-  lastFetchTime = Date.now(); // treat as "just fetched" so we don't immediately refresh
+  lastFetchTime = Date.now();
 }
 
 /**
  * Fetch balance from DeepSeek API.
- * Only called during active conversation when cache is stale.
  */
-async function fetchBalance(): Promise<void> {
-  if (fetchInFlight) return;
-  fetchInFlight = true;
-
+async function doFetch(): Promise<void> {
   try {
     const { apiKey, balanceApiBase } = getConfig();
     if (!apiKey) {
-      console.error("[deepseek-hud] No API key found.");
+      console.error("[deepseek-hud] No API key found. Set DEEPSEEK_API_KEY or ANTHROPIC_AUTH_TOKEN.");
       return;
     }
 
@@ -81,39 +77,51 @@ async function fetchBalance(): Promise<void> {
     console.error("[deepseek-hud] Balance fetch failed:", (err as Error).message);
   } finally {
     lastAttemptTime = Date.now();
-    fetchInFlight = false;
+    fetchInFlight = null;
   }
+}
+
+function fetchBalance(): Promise<void> {
+  if (fetchInFlight) return fetchInFlight;
+  fetchInFlight = doFetch();
+  return fetchInFlight;
+}
+
+/**
+ * Called by index.ts on startup BEFORE stdin processing begins.
+ * If we already have a cached balance (file or memory), resolve immediately.
+ * Otherwise, fetch once so the HUD shows a real balance from the first render.
+ */
+export async function prefetchBalance(): Promise<void> {
+  if (cachedBalance && cachedBalance.is_available) {
+    // Already have valid balance from file cache — no need to fetch
+    return;
+  }
+  // No valid cache — fetch now so the HUD shows a real number from line 1
+  await fetchBalance();
 }
 
 /**
  * Called by index.ts on every stdin line.
- * `stdinRaw` is the trimmed raw JSON string — we compare hashes to detect activity.
- * `ctxHasData` is true when context_window has actual token usage (conversation is active).
  *
- * Balance is ONLY refreshed when:
- * 1. There is a conversation actively consuming tokens (ctxHasData === true), AND
- * 2. The stdin data is changing over time (not idle/completely static), AND
- * 3. The cached balance is older than the configured TTL.
+ * `ctxHasData` is true when context_window has actual token usage.
  *
- * In all other cases (idle, no conversation, fresh cache) we return the cached value
- * without making any API call.
+ * Refresh strategy:
+ * - During active conversation: refresh when cache is stale (default TTL 60s)
+ * - When idle: don't refresh (rely on the balance we already have from startup)
+ * - After failure: retry after 5 min idle, or on next active conversation
  */
 export function getCachedBalance(stdinRaw: string, ctxHasData: boolean): BalanceResponse | null {
   const now = Date.now();
 
   // ── Activity detection ──────────────────────────────────────────
-  // Hash the stdin so we can tell if Claude is doing something or just sitting idle.
   const currentHash = stdinRaw;
 
   if (currentHash !== lastStdinHash) {
-    // Stdin changed — something is happening (user typed, Claude responded, etc.)
     if (!wasActive) {
       activeSince = now;
       wasActive = true;
     }
-  } else {
-    // Stdin unchanged for one cycle — not conclusive, could just be a slow update.
-    // We require context data as a stronger signal (see below).
   }
 
   // After 10 seconds of no stdin changes, consider idle
@@ -124,37 +132,24 @@ export function getCachedBalance(stdinRaw: string, ctxHasData: boolean): Balance
   lastStdinHash = currentHash;
 
   // ── Refresh decision ────────────────────────────────────────────
-  // Only refresh if conversation is actually active (tokens being consumed)
-  // AND stdin is changing (not idle).
   const isConversationActive = ctxHasData && wasActive;
 
   const { balanceCacheTtl } = getConfig();
-  const ttlMs = (balanceCacheTtl ?? 120) * 1000;
+  const ttlMs = (balanceCacheTtl ?? 60) * 1000;
 
   const isStale = cachedBalance && now - lastFetchTime > ttlMs;
   const shouldRetry = !cachedBalance && now - lastAttemptTime > ttlMs;
 
   if (isConversationActive && (isStale || shouldRetry)) {
-    fetchBalance().catch(() => {});
+    fetchBalance();
   }
 
-  // Also retry after failure, even when idle, but at a much longer interval (15 min)
-  if (!cachedBalance && !isConversationActive && now - lastAttemptTime > 15 * 60 * 1000) {
-    fetchBalance().catch(() => {});
+  // Retry after failure even when idle, at a much longer interval (5 min)
+  if (!cachedBalance && !isConversationActive && now - lastAttemptTime > 5 * 60 * 1000) {
+    fetchBalance();
   }
 
   return cachedBalance;
-}
-
-/**
- * No API call on startup. Ever.
- * - If file cache exists → use it immediately, returns resolved promise.
- * - If no cache → returns resolved promise, balance shows N/A until
- *   the first active conversation triggers a refresh.
- */
-export function prefetchBalance(): Promise<void> {
-  // Never fetch on startup. Balance will be fetched on first active conversation.
-  return Promise.resolve();
 }
 
 /** Format balance to a short display string */

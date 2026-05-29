@@ -48,4 +48,6 @@ export interface HudConfig {
   showBalance?: boolean;
   /** Balance API base URL, default https://api.deepseek.com */
   balanceApiBase?: string;
+  /** Override model name when stdin doesn't provide one */
+  modelName?: string;
 }
