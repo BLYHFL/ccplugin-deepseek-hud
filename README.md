@@ -11,11 +11,11 @@ ctx ██████░░░░ 45%  │  bal ¥40.36
 
 ## 特性
 
-- **上下文进度条** — 实时显示 Claude Code 上下文窗口占用百分比，颜色分级提醒（绿 < 70% / 黄 70-84% / 红 ≥ 85%）
-- **DeepSeek 余额查询** — 仅在活跃对话期间按需刷新 API 余额，避免无效请求
-- **智能缓存** — 文件缓存跨会话持久化（2 小时有效），启动时零 API 调用
+- **上下文进度条** — 实时显示上下文窗口占用百分比 + 窗口大小（如 `1M`），颜色分级提醒（绿 < 70% / 黄 70-84% / 红 ≥ 85%）
+- **智能模型名解析** — 6 级级联回退：config 覆盖 → 环境变量 → settings.json → settings.env → stdin → `?`，自动剥离上下文后缀（`[1m]`/`[256k]`）
+- **DeepSeek 余额查询** — 启动时从文件缓存立即恢复余额（2 小时有效），仅在活跃对话期间按需刷新，空闲时回退到 5 分钟间隔重试
 - **轻量无依赖** — 纯 Node.js 内置模块，零运行时依赖
-- **可配置** — 路径深度、模型名显示、余额开关、缓存 TTL 均可自定义
+- **可配置** — 路径深度、模型名覆盖、余额开关、缓存 TTL 均可自定义
 
 ---
 
@@ -31,8 +31,8 @@ ctx ██████░░░░ 45%  │  bal ¥40.36
 
 ```bash
 # 1. 克隆仓库
-git clone https://gitee.com/WZTWH/ccplugin1-deep-seekbalance.git
-cd ccplugin1-deep-seekbalance
+git clone https://github.com/BLYHFL/ccplugin-deepseek-hud.git
+cd ccplugin-deepseek-hud
 
 # 2. 安装依赖（仅需 TypeScript 编译）
 npm install
@@ -99,6 +99,7 @@ ctx ████████░░ 78%  │  bal ¥36.52
 | `pathLevels` | `2` | 目录显示层级数（1-3） |
 | `showModel` | `true` | 是否显示模型名称 |
 | `showBalance` | `true` | 是否显示余额信息 |
+| `modelName` | — | 强制覆盖显示的模型名称 |
 | `balanceApiBase` | `https://api.deepseek.com` | 余额 API 地址 |
 | `apiKey` | — | DeepSeek API Key（优先读取文件配置，其次环境变量） |
 
@@ -121,7 +122,7 @@ npm run watch
 # 源码目录
 src/
 ├── index.ts          # 入口 + 主循环
-├── config.ts         # 配置加载
+├── config.ts         # 配置加载 + 模型名6级级联解析
 ├── balance.ts        # 余额获取 + 缓存
 ├── stdin.ts          # 标准输入解析
 ├── types.ts          # 类型定义
@@ -138,16 +139,21 @@ src/
 ```
 Claude Code  →  stdin (JSON, ~300ms)  →  parseStdin()
                                               │
-                                     hasContextActivity()  ←  检测活跃对话
+                                     prefetchBalance()      ←  启动：从文件缓存恢复，无缓存则拉取一次
                                               │
-                                     getCachedBalance()    ←  按需刷新余额
+                                     resolveModelName()     ←  6级级联回退解析模型名
                                               │
-                                     renderStatusline()    →  stdout (2行 HUD)
+                                     hasContextActivity()   ←  检测活跃对话
+                                              │
+                                     getCachedBalance()     ←  按需刷新余额
+                                              │
+                                     renderStatusline()     →  stdout (2行 HUD)
 ```
 
-- **零启动开销** — 启动时从文件缓存恢复余额，不做 API 调用
-- **按需刷新** — 仅当对话活跃且缓存过期时才请求 API
-- **空闲降级** — 连续 10 秒无输入变化即视为空闲，停止刷新
+- **启动预加载** — 启动时优先从文件缓存恢复余额；若无缓存则拉取一次，保证首行即显示真实余额
+- **按需刷新** — 仅当对话活跃、输入变化、且缓存过期时才请求 API
+- **空闲降级** — 连续 10 秒无输入变化即视为空闲，停止刷新；失败后空闲态以 5 分钟间隔重试
+- **模型名解析** — config → ANTHROPIC_MODEL 环境变量 → settings.json → settings.env → stdin → `?`，自动剥离 `[1m]`/`[256k]` 后缀
 
 ---
 
