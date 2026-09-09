@@ -1,5 +1,5 @@
 import type { BalanceResponse } from "./types.js";
-import { getConfig } from "./config.js";
+import { getConfig, getProvider } from "./config.js";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -51,6 +51,7 @@ if (fileCache && fileCache.is_available) {
  */
 async function doFetch(): Promise<void> {
   try {
+    if (getProvider() === "glm") return; // GLM coding plan — no DeepSeek balance to query
     const { apiKey, balanceApiBase } = getConfig();
     if (!apiKey) {
       console.error("[deepseek-hud] No API key found. Set DEEPSEEK_API_KEY or ANTHROPIC_AUTH_TOKEN.");

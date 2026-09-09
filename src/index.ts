@@ -15,7 +15,9 @@ import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
 import { parseStdin, hasContextActivity } from "./stdin.js";
 import { prefetchBalance, getCachedBalance } from "./balance.js";
+import { prefetchQuota, getCachedQuota } from "./zhipu.js";
 import { renderStatusline } from "./render/index.js";
+import { getProvider } from "./config.js";
 
 const DEBUG = process.env.DEEPSEEK_HUD_DEBUG === "1";
 const LOG = "/tmp/deepseek-hud.log";
@@ -31,9 +33,11 @@ log(`START pid=${process.pid}`);
 log(`ENV DEEPSEEK_API_KEY=${process.env.DEEPSEEK_API_KEY ? "SET" : "MISSING"}`);
 log(`ENV ANTHROPIC_AUTH_TOKEN=${process.env.ANTHROPIC_AUTH_TOKEN ? "SET" : "MISSING"}`);
 
-// Kick off balance init: uses file cache if available, fetches once if no cache at all.
-// Does NOT block — returns immediately if cache exists.
-const initBalance = prefetchBalance();
+// Kick off balance/quota init: use file caches if available, fetch once otherwise.
+// Does NOT block — returns immediately if a cache exists.
+const isGlm = getProvider() === "glm";
+const initBalance = isGlm ? Promise.resolve() : prefetchBalance();
+const initQuota = isGlm ? prefetchQuota() : Promise.resolve();
 
 const rl = createInterface({ input: process.stdin, terminal: false });
 
@@ -65,18 +69,19 @@ rl.on("line", (raw: string) => {
 
   const render = async () => {
     try {
-      // Wait for initial balance restoration (from file cache or first fetch)
-      await initBalance;
+      // Wait for initial cache restoration (file cache or first fetch)
+      await Promise.all([initBalance, initQuota]);
 
       // Detect if there's an active conversation (context_window has token usage)
       const ctxActive = hasContextActivity(data);
       log(`CTX_ACTIVE=${ctxActive} ctx=${JSON.stringify(data.context_window)}`);
 
-      // Pass raw stdin + activity flag so balance only refreshes during active chat
-      const balance = getCachedBalance(trimmed, ctxActive);
-      log(`BALANCE cached=${!!balance} is_available=${balance?.is_available}`);
+      // Pass raw stdin + activity flag so balance/quota only refresh during active chat
+      const balance = isGlm ? null : getCachedBalance(trimmed, ctxActive);
+      const quota = isGlm ? getCachedQuota(trimmed, ctxActive) : null;
+      log(`BALANCE cached=${!!balance} QUOTA success=${quota?.success}`);
 
-      const output = renderStatusline(data, balance);
+      const output = renderStatusline(data, balance, quota);
       process.stdout.write(output + "\n");
     } catch (err) {
       log(`RENDER ERROR: ${(err as Error).message}`);

@@ -35,9 +35,44 @@ export interface BalanceResponse {
   balance_infos: BalanceInfo[];
 }
 
+/** Single usage window from Zhipu quota API */
+export interface ZhipuQuotaLimit {
+  type: string; // "TOKENS_LIMIT" | "CREDIT_LIMIT"
+  unit: number; // 3 = 5-hour rolling window, 6 = 7-day window
+  number?: number;
+  usage?: number;
+  currentValue?: number;
+  remaining?: number;
+  /** Percentage of the window already used */
+  percentage: number;
+  /** Epoch ms when the window resets */
+  nextResetTime: number;
+}
+
+/** Zhipu /api/monitor/usage/quota/limit response */
+export interface ZhipuQuotaResponse {
+  success: boolean;
+  code?: number;
+  msg?: string;
+  data?: {
+    level?: string;
+    limits: ZhipuQuotaLimit[];
+  };
+}
+
 /** User-facing HUD configuration */
 export interface HudConfig {
   apiKey?: string;
+  /** "auto" (default) | "deepseek" | "glm" */
+  provider?: string;
+  /** Zhipu/GLM API key; falls back to ANTHROPIC_AUTH_TOKEN */
+  glmApiKey?: string;
+  /** Show GLM coding-plan quota (5h/7d), default true */
+  showQuota?: boolean;
+  /** How often to refresh quota (seconds), default 120 */
+  quotaCacheTtl?: number;
+  /** Quota API base URL, default https://open.bigmodel.cn */
+  quotaApiBase?: string;
   /** How often to refresh balance (seconds), default 60 */
   balanceCacheTtl?: number;
   /** Directory path depth (1-3), default 2 */

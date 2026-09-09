@@ -102,6 +102,23 @@ ctx ████████░░ 78% 256K  │  bal ¥36.52
 | `modelName` | — | 强制覆盖显示的模型名称 |
 | `balanceApiBase` | `https://api.deepseek.com` | 余额 API 地址 |
 | `apiKey` | — | DeepSeek API Key（优先读取文件配置，其次环境变量） |
+| `provider` | `auto` | 强制指定供应商：`deepseek` / `glm`；默认根据 `ANTHROPIC_BASE_URL` 自动检测 |
+| `showQuota` | `true` | 是否显示 GLM 编码套餐额度（5小时/7天窗口） |
+| `quotaCacheTtl` | `120` | GLM 额度缓存时间（秒） |
+| `quotaApiBase` | `https://open.bigmodel.cn` | GLM 额度 API 地址 |
+| `glmApiKey` | — | 智谱 API Key（默认读取 `ANTHROPIC_AUTH_TOKEN`） |
+
+### GLM（智谱编码套餐）支持
+
+当 `ANTHROPIC_BASE_URL` 指向 `open.bigmodel.cn` 或 `api.z.ai`（如 cc-switch 路由到智谱）时，
+状态栏自动切换为 GLM 模式：余额一栏替换为编码套餐额度，格式与 cc-switch 一致：
+
+```
+ctx ██████░░░░ 45% 1M  │  5h: 1% ⓘ4h56m  │  7d: 29% ⓘ23h8m
+```
+
+额度通过智谱监控接口查询（API Key 直接放入 Authorization，不带 Bearer 前缀），
+`unit:3` 为 5 小时滚动窗口，`unit:6` 为 7 天窗口，`ⓘ` 后为距下次重置的倒计时。
 
 ### 环境变量
 

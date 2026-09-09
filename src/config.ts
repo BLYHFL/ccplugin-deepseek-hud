@@ -17,10 +17,33 @@ const DEFAULTS: HudConfig = {
   showModel: true,
   showBalance: true,
   balanceApiBase: "https://api.deepseek.com",
+  showQuota: true,
+  quotaCacheTtl: 120,
+  quotaApiBase: "https://open.bigmodel.cn",
 };
 
 function getApiKeyFromEnv(): string | undefined {
   return process.env.DEEPSEEK_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN;
+}
+
+/**
+ * Detect which provider the current session is talking to.
+ * Priority: config.json `provider` → ANTHROPIC_BASE_URL → default "deepseek".
+ * GLM routing (cc-switch / Zhipu coding plan) points ANTHROPIC_BASE_URL at
+ * open.bigmodel.cn or api.z.ai.
+ */
+export function getProvider(): "deepseek" | "glm" {
+  const cfg = loadFileConfig();
+  if (cfg.provider === "glm" || cfg.provider === "deepseek") return cfg.provider;
+
+  const base = process.env.ANTHROPIC_BASE_URL ?? "";
+  if (/bigmodel\.cn|z\.ai/i.test(base)) return "glm";
+  return "deepseek";
+}
+
+/** GLM API key: config override → ANTHROPIC_AUTH_TOKEN (Zhipu's Anthropic-compat endpoint uses it) */
+export function getGlmApiKey(): string | undefined {
+  return loadFileConfig().glmApiKey ?? process.env.ANTHROPIC_AUTH_TOKEN;
 }
 
 function loadFileConfig(): Partial<HudConfig> {

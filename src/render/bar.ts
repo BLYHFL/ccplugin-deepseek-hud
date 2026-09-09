@@ -57,3 +57,38 @@ export function renderContextBar(percent: number | null): string {
 
   return `${bar} ${label}`;
 }
+
+/** Pick a color for a quota usage percentage (used harder → hotter color) */
+function quotaTextColor(pct: number): string {
+  if (pct >= 85) return COLOR.brightRed;
+  if (pct >= 70) return COLOR.brightYellow;
+  return COLOR.green;
+}
+
+/**
+ * Render one quota segment: `5h: 1% ⓘ4h56m`
+ * (matches cc-switch's coding-plan display style)
+ */
+export function renderQuotaWindow(
+  label: string,
+  percentage: number | null,
+  resetInMs: number | null,
+): string {
+  if (percentage == null) return "";
+  const pct = Math.min(100, Math.max(0, Math.round(percentage)));
+  const color = quotaTextColor(pct);
+  const reset = resetInMs != null ? ` ${COLOR.gray}ⓘ${formatCountdown(resetInMs)}${COLOR.reset}` : "";
+  return `${COLOR.dim}${label}:${COLOR.reset} ${color}${pct}%${COLOR.reset}${reset}`;
+}
+
+/** ms → "4h56m" / "23h8m" / "45m" / "<1m" */
+export function formatCountdown(ms: number): string {
+  if (ms <= 0) return "now";
+  const totalMin = Math.floor(ms / 60_000);
+  if (totalMin < 1) return "<1m";
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h${m}m`;
+}
